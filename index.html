@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mind Garden — a cozy mental-health mini-game</title>
+<meta name="description" content="Tend a small garden through daily emotion-labeling, paced breathing, and gentle memory exercises. A 3–5 minute ritual for emotional awareness.">
+<style>
+  :root{
+    --bg:#f3f7ee; --card:#ffffff; --ink:#2e3a2c; --muted:#6b7a68;
+    --green:#5a9e6f; --green-d:#3f7d54; --pink:#e88ca0; --amber:#e9b44c;
+    --blue:#7fb3d5; --soil:#8a6d4f; --radius:18px;
+    --shadow:0 6px 24px rgba(62,90,60,.12);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Segoe UI",system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+       background:linear-gradient(180deg,#eaf3e2 0%,var(--bg) 40%);color:var(--ink);min-height:100vh}
+  .wrap{max-width:880px;margin:0 auto;padding:24px 16px 60px}
+  header{text-align:center;padding:18px 0 6px}
+  h1{font-size:2.2rem;letter-spacing:.5px}
+  h1 .leaf{color:var(--green)}
+  .tagline{color:var(--muted);margin-top:6px;font-size:1rem}
+  .lang{margin-top:10px}
+  .lang button{border:1px solid #cfdcc8;background:#fff;border-radius:999px;padding:4px 14px;cursor:pointer;font-size:.85rem;color:var(--muted)}
+  .lang button.on{background:var(--green);color:#fff;border-color:var(--green)}
+  .garden-card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin-top:20px}
+  .garden-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+  .garden-head h2{font-size:1.1rem}
+  .stats{color:var(--muted);font-size:.9rem}
+  .stats b{color:var(--green-d)}
+  #garden{width:100%;height:220px;display:block;margin-top:8px}
+  .progress{height:10px;background:#e4edda;border-radius:999px;overflow:hidden;margin-top:10px}
+  .progress i{display:block;height:100%;background:linear-gradient(90deg,var(--green),#8fce9f);width:0;transition:width .6s}
+  .mood{margin-top:14px;text-align:center}
+  .mood p{color:var(--muted);font-size:.92rem;margin-bottom:8px}
+  .mood .faces button{font-size:1.7rem;background:none;border:2px solid transparent;border-radius:50%;width:52px;height:52px;cursor:pointer;transition:.15s}
+  .mood .faces button:hover{transform:scale(1.15)}
+  .mood .faces button.sel{border-color:var(--green);background:#eef6e9}
+  .tasks{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:20px}
+  .task{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;display:flex;flex-direction:column;gap:10px}
+  .task .icon{font-size:2rem}
+  .task h3{font-size:1.05rem}
+  .task p{color:var(--muted);font-size:.92rem;line-height:1.5;flex:1}
+  .task .done-tag{display:none;color:var(--green-d);font-weight:600;font-size:.9rem}
+  .task.done .done-tag{display:block}
+  .btn{background:var(--green);color:#fff;border:none;border-radius:999px;padding:10px 22px;font-size:.95rem;cursor:pointer;transition:.15s}
+  .btn:hover{background:var(--green-d)}
+  .btn.ghost{background:#eef3e8;color:var(--green-d)}
+  .btn:disabled{opacity:.5;cursor:default}
+  .overlay{position:fixed;inset:0;background:rgba(40,55,40,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+  .overlay.open{display:flex}
+  .panel{background:#fff;border-radius:22px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:26px;box-shadow:0 18px 50px rgba(0,0,0,.25)}
+  .panel h3{font-size:1.25rem;margin-bottom:6px}
+  .panel .sub{color:var(--muted);font-size:.92rem;line-height:1.55;margin-bottom:16px}
+  .scenario{background:#f6f9f1;border-radius:14px;padding:16px;line-height:1.65;font-size:1rem;margin-bottom:14px}
+  .choices{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .choices button{padding:12px;border-radius:14px;border:2px solid #dfe9d6;background:#fff;font-size:.98rem;cursor:pointer;transition:.15s}
+  .choices button:hover{border-color:var(--green)}
+  .choices button.right{border-color:var(--green);background:#e9f5e4}
+  .choices button.wrong{border-color:#e5a3a3;background:#fdf0f0}
+  .feedback{margin-top:14px;line-height:1.6;font-size:.95rem;display:none}
+  .feedback.show{display:block}
+  .row{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+  .breath-stage{text-align:center;padding:10px 0}
+  #flower{width:210px;height:210px;margin:0 auto;display:block}
+  #breathLabel{font-size:1.3rem;font-weight:600;margin-top:8px;min-height:1.6em}
+  #breathCount{color:var(--muted);font-size:.9rem}
+  .mem-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:6px}
+  .mem-card{aspect-ratio:1;border-radius:14px;border:2px solid #dfe9d6;background:#f6f9f1;font-size:1.9rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.2s}
+  .mem-card.flip{background:#fff;border-color:var(--green)}
+  .mem-card.matched{background:#e9f5e4;border-color:var(--green);cursor:default}
+  footer{text-align:center;color:var(--muted);font-size:.85rem;margin-top:34px;line-height:1.7}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(80px);background:var(--green-d);color:#fff;
+         padding:12px 22px;border-radius:999px;box-shadow:var(--shadow);transition:.35s;z-index:20;font-size:.95rem;opacity:0}
+  .toast.show{transform:translateX(-50%);opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="leaf">🌿</span> Mind Garden</h1>
+    <p class="tagline" data-i18n="tagline">A cozy 3–5 minute daily ritual for emotional awareness.</p>
+    <div class="lang">
+      <button id="langEn" class="on">English</button>
+      <button id="langZh">中文</button>
+    </div>
+  </header>
+
+  <section class="garden-card">
+    <div class="garden-head">
+      <h2 data-i18n="yourGarden">Your garden</h2>
+      <div class="stats">
+        <span data-i18n="level">Level</span> <b id="statLevel">1</b> ·
+        <span data-i18n="seeds">Seeds</span> <b id="statSeeds">0</b> ·
+        <span data-i18n="streak">Day streak</span> <b id="statStreak">0</b>
+      </div>
+    </div>
+    <svg id="garden" viewBox="0 0 800 220" preserveAspectRatio="xMidYMax meet" aria-label="garden"></svg>
+    <div class="progress"><i id="progressBar"></i></div>
+    <div class="mood">
+      <p data-i18n="moodQ">How is your inner weather today?</p>
+      <div class="faces" id="moodFaces"></div>
+    </div>
+  </section>
+
+  <section class="tasks">
+    <article class="task" id="task-emotion">
+      <div class="icon">🏷️</div>
+      <h3 data-i18n="t1name">Name the Feeling</h3>
+      <p data-i18n="t1desc">Read a small everyday scene and label the emotion underneath. Naming feelings is the first step to tending them.</p>
+      <span class="done-tag" data-i18n="doneToday">✓ Done today</span>
+      <button class="btn" data-open="emotion" data-i18n="play">Play</button>
+    </article>
+    <article class="task" id="task-breath">
+      <div class="icon">🌸</div>
+      <h3 data-i18n="t2name">Breathing Flower</h3>
+      <p data-i18n="t2desc">Breathe with the flower: in for 4, hold for 4, out for 6. Three slow cycles to settle your nervous system.</p>
+      <span class="done-tag" data-i18n="doneToday">✓ Done today</span>
+      <button class="btn" data-open="breath" data-i18n="play">Play</button>
+    </article>
+    <article class="task" id="task-memory">
+      <div class="icon">🌱</div>
+      <h3 data-i18n="t3name">Seed Memory</h3>
+      <p data-i18n="t3desc">Match the seed pairs hidden in the soil. A gentle workout for memory and attention.</p>
+      <span class="done-tag" data-i18n="doneToday">✓ Done today</span>
+      <button class="btn" data-open="memory" data-i18n="play">Play</button>
+    </article>
+  </section>
+
+  <footer>
+    <p data-i18n="foot1">Mind Garden is an indie prototype by a mental-health student developer.</p>
+    <p data-i18n="foot2">It is a wellness game, not a medical device or a substitute for professional care.</p>
+  </footer>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="panel" id="panel"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* ---------- i18n ---------- */
+const STR = {
+  en:{tagline:"A cozy 3–5 minute daily ritual for emotional awareness.",yourGarden:"Your garden",
+    level:"Level",seeds:"Seeds",streak:"Day streak",moodQ:"How is your inner weather today?",
+    t1name:"Name the Feeling",t1desc:"Read a small everyday scene and label the emotion underneath. Naming feelings is the first step to tending them.",
+    t2name:"Breathing Flower",t2desc:"Breathe with the flower: in for 4, hold for 4, out for 6. Three slow cycles to settle your nervous system.",
+    t3name:"Seed Memory",t3desc:"Match the seed pairs hidden in the soil. A gentle workout for memory and attention.",
+    play:"Play",doneToday:"✓ Done today",
+    foot1:"Mind Garden is an indie prototype by a mental-health student developer.",
+    foot2:"It is a wellness game, not a medical device or a substitute for professional care.",
+    round:"Round",of:"of",next:"Next",finish:"Finish",close:"Close",start:"Start",
+    emoSub:"What is this person most likely feeling underneath?",
+    emoRight:"Yes — naming it precisely is emotional granularity, a skill linked to better emotion regulation.",
+    emoWrong:"Not quite. The feeling underneath is closer to:",
+    breathIn:"Breathe in…",breathHold:"Hold…",breathOut:"Breathe out…",
+    breathSub:"Follow the flower. In for 4, hold for 4, out for 6 — three cycles.",
+    cycle:"Cycle",memSub:"Find all 6 pairs. Fewer flips, happier seeds.",
+    flips:"Flips",pairs:"Pairs",
+    seedEarned:"🌱 +1 seed planted in your garden!",
+    allDone:"🌻 Your garden is glowing today. See you tomorrow!",
+    moodSaved:"Inner weather noted. Thank you for checking in."},
+  zh:{tagline:"每天 3–5 分钟，照料情绪的小仪式。",yourGarden:"你的花园",
+    level:"等级",seeds:"种子",streak:"连续天数",moodQ:"今天你内心的天气怎么样？",
+    t1name:"给情绪命名",t1desc:"读一个日常小场景，标出底下的情绪。命名，是照料情绪的第一步。",
+    t2name:"呼吸花",t2desc:"跟着花呼吸：吸气 4 秒、屏息 4 秒、呼气 6 秒。三个慢循环，安抚神经系统。",
+    t3name:"种子记忆",t3desc:"找出藏在土里的种子配对。给记忆与注意力的温和练习。",
+    play:"开始",doneToday:"✓ 今日已完成",
+    foot1:"《心灵花园》是一位精神卫生专业学生开发的独立游戏原型。",
+    foot2:"它是一款健康小游戏，不是医疗器械，也不能替代专业帮助。",
+    round:"第",of:"/ 共",next:"下一题",finish:"完成",close:"关闭",start:"开始",
+    emoSub:"这个人底下最可能是什么感受？",
+    emoRight:"对——精准命名叫情绪粒度，和更好的情绪调节有关。",
+    emoWrong:"不太对，底下的感受更接近：",
+    breathIn:"吸气…",breathHold:"屏息…",breathOut:"呼气…",
+    breathSub:"跟着花走：吸 4 秒、屏 4 秒、呼 6 秒，共三个循环。",
+    cycle:"循环",memSub:"找出全部 6 对。翻得越少，种子越开心。",
+    flips:"翻牌",pairs:"配对",
+    seedEarned:"🌱 +1 颗种子种进花园！",
+    allDone:"🌻 今天的花园在发光，明天见！",
+    moodSaved:"已记录内心天气，谢谢你的觉察。"}
+};
+let lang = localStorage.getItem("mg-lang") || "en";
+const t = k => STR[lang][k] || k;
+function applyLang(){
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  document.getElementById("langEn").classList.toggle("on", lang==="en");
+  document.getElementById("langZh").classList.toggle("on", lang==="zh");
+}
+document.getElementById("langEn").onclick = () => { lang="en"; localStorage.setItem("mg-lang",lang); applyLang(); };
+document.getElementById("langZh").onclick = () => { lang="zh"; localStorage.setItem("mg-lang",lang); applyLang(); };
+
+/* ---------- state ---------- */
+const today = () => new Date().toISOString().slice(0,10);
+let S = JSON.parse(localStorage.getItem("mg-state") || "null") ||
+        { seeds:0, done:{}, mood:{}, lastDay:null, streak:0 };
+function save(){ localStorage.setItem("mg-state", JSON.stringify(S)); }
+function touchStreak(){
+  const d = today();
+  if (S.lastDay === d) return;
+  const y = new Date(Date.now()-864e5).toISOString().slice(0,10);
+  S.streak = (S.lastDay === y) ? S.streak+1 : 1;
+  S.lastDay = d; save();
+}
+function completeTask(id){
+  touchStreak();
+  const d = today();
+  S.done[d] = S.done[d] || {};
+  if (!S.done[d][id]){ S.done[d][id] = true; S.seeds += 1; toast(t("seedEarned")); }
+  save(); render();
+  if (["emotion","breath","memory"].every(k => S.done[d][k])) setTimeout(()=>toast(t("allDone")), 900);
+}
+
+/* ---------- garden rendering ---------- */
+const PLANTS = ["🌷","🌻","🌼","🌸","🪻","🌺","🌹","🍀","🌿","🌾"];
+function render(){
+  const d = today(), done = S.done[d] || {};
+  ["emotion","breath","memory"].forEach(id =>
+    document.getElementById("task-"+id).classList.toggle("done", !!done[id]));
+  document.getElementById("statSeeds").textContent = S.seeds;
+  document.getElementById("statStreak").textContent = S.streak;
+  const level = 1 + Math.floor(S.seeds/3);
+  document.getElementById("statLevel").textContent = level;
+  document.getElementById("progressBar").style.width = ((S.seeds%3)/3*100) + "%";
+  const svg = document.getElementById("garden");
+  let h = `<ellipse cx="400" cy="205" rx="390" ry="26" fill="#d9e8c8"/>
+           <rect x="0" y="196" width="800" height="24" fill="#b98d5f" opacity=".55"/>`;
+  const n = Math.min(S.seeds, 24);
+  for (let i=0;i<n;i++){
+    const x = 50 + (i%12)*62 + (i>=12?26:0), y = i>=12 ? 196 : 168;
+    const s = 30 + ((i*37)%14);
+    h += `<text x="${x}" y="${y}" font-size="${s}" text-anchor="middle">${PLANTS[i%PLANTS.length]}</text>`;
+  }
+  if (n===0) h += `<text x="400" y="150" font-size="34" text-anchor="middle">🌱</text>`;
+  h += `<circle cx="712" cy="46" r="26" fill="#f6cf6b"/><circle cx="712" cy="46" r="36" fill="#f6cf6b" opacity=".25"/>`;
+  svg.innerHTML = h;
+  const faces = ["😖","😕","😐","🙂","😄"];
+  const box = document.getElementById("moodFaces"); box.innerHTML = "";
+  faces.forEach((f,i)=>{
+    const b = document.createElement("button"); b.textContent = f;
+    if (S.mood[d] === i) b.classList.add("sel");
+    b.onclick = () => { S.mood[d]=i; touchStreak(); save(); render(); toast(t("moodSaved")); };
+    box.appendChild(b);
+  });
+}
+let toastTimer;
+function toast(msg){
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>el.classList.remove("show"), 2600);
+}
+
+/* ---------- panel helpers ---------- */
+const overlay = document.getElementById("overlay"), panel = document.getElementById("panel");
+function openPanel(html){ panel.innerHTML = html; overlay.classList.add("open"); }
+function closePanel(){ overlay.classList.remove("open"); panel.innerHTML=""; }
+overlay.addEventListener("click", e => { if (e.target === overlay) closePanel(); });
+document.querySelectorAll("[data-open]").forEach(b =>
+  b.onclick = () => ({emotion:playEmotion, breath:playBreath, memory:playMemory}[b.dataset.open])());
+
+/* ---------- game 1: emotion labeling ---------- */
+const SCENES = [
+ {en:"Your friend cancels dinner for the third time, saying she's 'just tired'. You stare at your phone for a long while.",
+  zh:"朋友第三次取消晚饭，说她「只是累了」。你盯着手机看了很久。",
+  opts:{en:["Anger","Disappointment","Jealousy","Boredom"],zh:["愤怒","失望","嫉妒","无聊"]}, ans:1},
+ {en:"Tomorrow you present your project to the whole department. You've rehearsed ten times, yet your palms keep sweating.",
+  zh:"明天要向全系汇报项目。你已经排练了十遍，手心还是出汗。",
+  opts:{en:["Excitement","Anxiety","Pride","Confusion"],zh:["兴奋","焦虑","自豪","困惑"]}, ans:1},
+ {en:"A classmate gets the scholarship you worked all year for. You congratulate her, then go quiet on the walk home.",
+  zh:"同学拿到了你努力一整年的奖学金。你祝贺了她，回家路上却一直沉默。",
+  opts:{en:["Envy","Gratitude","Relief","Curiosity"],zh:["羡慕嫉妒","感激","如释重负","好奇"]}, ans:0},
+ {en:"After months of revision, your supervisor finally says: 'This is good. Submit it.' You laugh out loud in the corridor.",
+  zh:"改了几个月，导师终于说：「很好，投出去吧。」你在走廊里笑出了声。",
+  opts:{en:["Relief & pride","Embarrassment","Loneliness","Irritation"],zh:["释然与自豪","尴尬","孤独","烦躁"]}, ans:0},
+ {en:"Everyone in the group chat is making weekend plans. Nobody asks if you're coming. You mute the chat.",
+  zh:"群聊里大家在约周末，没人问你来不来。你把群聊设成了免打扰。",
+  opts:{en:["Contentment","Feeling left out","Amusement","Calm"],zh:["满足","被落下的感觉","好笑","平静"]}, ans:1},
+ {en:"You keep checking your email every few minutes, waiting for a reply that decides your next year.",
+  zh:"你每隔几分钟就刷一次邮箱，等一封决定你明年走向的回复。",
+  opts:{en:["Hope mixed with dread","Anger","Shame","Joy"],zh:["希望混着忐忑","愤怒","羞耻","喜悦"]}, ans:0}
+];
+function playEmotion(){
+  const rounds = [...SCENES].sort(()=>Math.random()-.5).slice(0,3);
+  let i = 0, score = 0;
+  function show(){
+    const s = rounds[i];
+    openPanel(`<h3>🏷️ ${t("t1name")}</h3>
+      <p class="sub">${t("round")} ${i+1} ${t("of")} 3 · ${t("emoSub")}</p>
+      <div class="scenario">${s[lang]}</div>
+      <div class="choices">${s.opts[lang].map((o,j)=>`<button data-j="${j}">${o}</button>`).join("")}</div>
+      <p class="feedback" id="fb"></p>
+      <div class="row"><button class="btn ghost" id="quit">${t("close")}</button>
+      <button class="btn" id="next" disabled>${i<2?t("next"):t("finish")}</button></div>`);
+    panel.querySelector("#quit").onclick = closePanel;
+    panel.querySelectorAll(".choices button").forEach(b => b.onclick = () => {
+      const j = +b.dataset.j, fb = panel.querySelector("#fb");
+      panel.querySelectorAll(".choices button").forEach(x => x.disabled = true);
+      panel.querySelector(`[data-j="${s.ans}"]`).classList.add("right");
+      if (j === s.ans){ score++; fb.textContent = "✓ " + t("emoRight"); }
+      else { b.classList.add("wrong"); fb.textContent = t("emoWrong") + " " + s.opts[lang][s.ans]; }
+      fb.classList.add("show");
+      panel.querySelector("#next").disabled = false;
+    });
+    panel.querySelector("#next").onclick = () => {
+      i++; if (i < 3) show(); else { closePanel(); completeTask("emotion"); }
+    };
+  }
+  show();
+}
+
+/* ---------- game 2: breathing flower ---------- */
+function playBreath(){
+  openPanel(`<h3>🌸 ${t("t2name")}</h3><p class="sub">${t("breathSub")}</p>
+    <div class="breath-stage">
+      <svg id="flower" viewBox="0 0 200 200"></svg>
+      <div id="breathLabel"></div><div id="breathCount"></div>
+    </div>
+    <div class="row"><button class="btn ghost" id="quit">${t("close")}</button>
+    <button class="btn" id="start">${t("start")}</button></div>`);
+  const svg = panel.querySelector("#flower");
+  function draw(scale){
+    let petals = "";
+    for (let k=0;k<8;k++){
+      const a = k*Math.PI/4;
+      petals += `<ellipse cx="${100+Math.cos(a)*34*scale}" cy="${100+Math.sin(a)*34*scale}"
+        rx="${26*scale}" ry="${15*scale}" fill="#f2b8c6" opacity=".85"
+        transform="rotate(${k*45} ${100+Math.cos(a)*34*scale} ${100+Math.sin(a)*34*scale})"/>`;
+    }
+    svg.innerHTML = petals + `<circle cx="100" cy="100" r="${17*scale}" fill="#e9b44c"/>`;
+  }
+  draw(.55);
+  let timers = [], raf = null;
+  function cleanup(){ timers.forEach(clearTimeout); cancelAnimationFrame(raf); }
+  panel.querySelector("#quit").onclick = () => { cleanup(); closePanel(); };
+  panel.querySelector("#start").onclick = e => {
+    e.target.disabled = true;
+    const label = panel.querySelector("#breathLabel"), count = panel.querySelector("#breathCount");
+    const phases = [[t("breathIn"),4000,.55,1],[t("breathHold"),4000,1,1],[t("breathOut"),6000,1,.55]];
+    let cycle = 0;
+    function runPhase(p){
+      if (cycle >= 3){ cleanup(); closePanel(); completeTask("breath"); return; }
+      const [name, dur, from, to] = phases[p];
+      label.textContent = name;
+      count.textContent = t("cycle") + " " + (cycle+1) + " / 3";
+      const t0 = performance.now();
+      (function step(now){
+        const k = Math.min((now-t0)/dur, 1);
+        const eased = k<.5 ? 2*k*k : 1-Math.pow(-2*k+2,2)/2;
+        draw(from + (to-from)*eased);
+        if (k < 1) raf = requestAnimationFrame(step);
+      })(t0);
+      timers.push(setTimeout(() => {
+        if (p === 2){ cycle++; runPhase(0); } else runPhase(p+1);
+      }, dur));
+    }
+    runPhase(0);
+  };
+}
+
+/* ---------- game 3: seed memory ---------- */
+function playMemory(){
+  const icons = ["🌷","🌻","🌼","🌸","🪻","🍀"];
+  const deck = [...icons, ...icons].sort(()=>Math.random()-.5);
+  openPanel(`<h3>🌱 ${t("t3name")}</h3><p class="sub">${t("memSub")}</p>
+    <p class="sub" id="memStat">${t("flips")}: 0 · ${t("pairs")}: 0/6</p>
+    <div class="mem-grid">${deck.map((c,i)=>`<button class="mem-card" data-i="${i}">🟤</button>`).join("")}</div>
+    <div class="row"><button class="btn ghost" id="quit">${t("close")}</button></div>`);
+  panel.querySelector("#quit").onclick = closePanel;
+  let open = [], flips = 0, pairs = 0, lock = false;
+  const stat = panel.querySelector("#memStat");
+  panel.querySelectorAll(".mem-card").forEach(card => card.onclick = () => {
+    const i = +card.dataset.i;
+    if (lock || card.classList.contains("flip") || card.classList.contains("matched")) return;
+    card.classList.add("flip"); card.textContent = deck[i]; open.push(card);
+    if (open.length === 2){
+      flips++; lock = true;
+      const [a,b] = open;
+      if (deck[+a.dataset.i] === deck[+b.dataset.i]){
+        pairs++; a.classList.add("matched"); b.classList.add("matched");
+        open = []; lock = false;
+        if (pairs === 6) setTimeout(()=>{ closePanel(); completeTask("memory"); }, 700);
+      } else {
+        setTimeout(()=>{ [a,b].forEach(c=>{c.classList.remove("flip");c.textContent="🟤";});
+                         open=[]; lock=false; }, 750);
+      }
+      stat.textContent = `${t("flips")}: ${flips} · ${t("pairs")}: ${pairs}/6`;
+    }
+  });
+}
+
+applyLang(); render();
+</script>
+</body>
+</html>
