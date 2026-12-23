@@ -69,8 +69,11 @@
   .mem-card{aspect-ratio:1;border-radius:14px;border:2px solid #dfe9d6;background:#f6f9f1;font-size:1.9rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.2s}
   .mem-card.flip{background:#fff;border-color:var(--green)}
   .mem-card.matched{background:#e9f5e4;border-color:var(--green);cursor:default}
-  #trendChart{width:100%;height:auto;display:block;margin-top:8px}
+  #trendChart{width:100%;height:190px;display:block;margin-top:8px}
   .trend-summary{color:var(--muted);font-size:.92rem;line-height:1.55;text-align:center;margin-top:8px}
+  .trend-list{margin-top:10px;font-size:.88rem;color:var(--muted)}
+  .trend-list summary{cursor:pointer;text-align:center}
+  .trend-list ul{list-style:none;margin-top:8px;columns:2 200px;column-gap:24px;line-height:1.7}
   footer{text-align:center;color:var(--muted);font-size:.85rem;margin-top:34px;line-height:1.7}
   .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(80px);background:var(--green-d);color:#fff;
          padding:12px 22px;border-radius:999px;box-shadow:var(--shadow);transition:.35s;z-index:20;font-size:.95rem;opacity:0}
@@ -110,8 +113,13 @@
       <h2 data-i18n="trendsTitle">Mood trends</h2>
       <div class="stats" data-i18n="trendsRange">Last 14 days</div>
     </div>
-    <svg id="trendChart" viewBox="0 0 800 220" role="img" aria-label="Mood trends"></svg>
+    <svg id="trendChart" viewBox="0 0 800 190" role="img" aria-label="Mood trends"></svg>
+    <p class="trend-summary" id="trendEmpty" data-i18n="trendsEmpty" hidden>No check-ins yet. Your trend will grow here, one day at a time.</p>
     <p class="trend-summary" id="trendSummary"></p>
+    <details class="trend-list">
+      <summary data-i18n="trendsList">Daily records (text)</summary>
+      <ul id="trendList"></ul>
+    </details>
   </section>
 
   <section class="tasks">
@@ -174,8 +182,11 @@ const STR = {
     moodSaved:"Inner weather noted. Thank you for checking in.",
     trendsTitle:"Mood trends",trendsRange:"Last 14 days",today:"Today",
     trendsEmpty:"No check-ins yet. Your trend will grow here, one day at a time.",
-    weekNone:"No check-ins this week yet — tap a face above whenever you're ready.",
-    weekTop:"This week your most frequent inner weather was {w} ({n} of {total} check-ins). Every kind of weather is welcome here.",
+    weekNone:"No check-ins in the last 7 days yet — tap a face above whenever you're ready.",
+    weekOne:"In the last 7 days you checked in once: {w}. Every kind of weather is welcome here.",
+    weekTop:"In the last 7 days, your most frequent inner weather was {w} ({n} of {total} check-ins). Every kind of weather is welcome here.",
+    weekTie:"In the last 7 days, your inner weather has been varied — {w} came up equally often ({n} each). Every kind of weather is welcome here.",
+    listSep:", ",trendsList:"Daily records (text)",notRecorded:"not recorded",chartAlt:"Mood trends chart for the last 14 days. Daily records are listed below.",
     weather:["Stormy","Rainy","Cloudy","Partly sunny","Sunny"]},
   zh:{tagline:"每天 3–5 分钟，照料情绪的小仪式。",yourGarden:"你的花园",
     level:"等级",seeds:"种子",streak:"连续天数",moodQ:"今天你内心的天气怎么样？",
@@ -198,8 +209,11 @@ const STR = {
     moodSaved:"已记录内心天气，谢谢你的觉察。",
     trendsTitle:"心情趋势",trendsRange:"最近 14 天",today:"今天",
     trendsEmpty:"还没有记录。你的趋势会在这里一天天长出来。",
-    weekNone:"本周还没有记录——准备好时，点一下上面的表情就好。",
-    weekTop:"这周你最常见的内心天气是 {w}（{total} 次记录中有 {n} 次）。每一种天气都值得被接纳。",
+    weekNone:"最近 7 天还没有记录——准备好时，点一下上面的表情就好。",
+    weekOne:"最近 7 天你记录了一次：{w}。每一种天气都值得被接纳。",
+    weekTop:"最近 7 天里，你最常见的内心天气是 {w}（{total} 次记录中有 {n} 次）。每一种天气都值得被接纳。",
+    weekTie:"最近 7 天，你的内心天气多种多样——{w} 出现得一样多（各 {n} 次）。每一种天气都值得被接纳。",
+    listSep:"、",trendsList:"每日记录（文字版）",notRecorded:"未记录",chartAlt:"最近 14 天的心情趋势图，每日记录以文字列在下方。",
     weather:["暴风雨","下雨","多云","晴间多云","晴朗"]}
 };
 let lang = localStorage.getItem("mg-lang") || "en";
@@ -209,27 +223,42 @@ function applyLang(){
   document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
   document.getElementById("langEn").classList.toggle("on", lang==="en");
   document.getElementById("langZh").classList.toggle("on", lang==="zh");
-  renderTrends();
 }
-document.getElementById("langEn").onclick = () => { lang="en"; localStorage.setItem("mg-lang",lang); applyLang(); };
-document.getElementById("langZh").onclick = () => { lang="zh"; localStorage.setItem("mg-lang",lang); applyLang(); };
+function setLang(l){ lang = l; localStorage.setItem("mg-lang",lang); applyLang(); renderTrends(); }
+document.getElementById("langEn").onclick = () => setLang("en");
+document.getElementById("langZh").onclick = () => setLang("zh");
 
 /* ---------- state ---------- */
-const today = () => new Date().toISOString().slice(0,10);
-let S = JSON.parse(localStorage.getItem("mg-state") || "null") ||
-        { seeds:0, done:{}, mood:{}, lastDay:null, streak:0 };
+const pad2 = n => String(n).padStart(2,"0");
+const dateKey = dt => `${dt.getFullYear()}-${pad2(dt.getMonth()+1)}-${pad2(dt.getDate())}`;
+const dayKey = n => { const dt = new Date(); dt.setHours(12,0,0,0); dt.setDate(dt.getDate()-n); return dateKey(dt); };
+const today = () => dayKey(0);
+const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
+function loadState(){
+  const raw = localStorage.getItem("mg-state");
+  let s = null, repaired = false;
+  if (raw !== null){ try { s = JSON.parse(raw); } catch (e) {} repaired = !isObj(s); }
+  if (!isObj(s)) s = {};
+  const fix = (k, ok, def) => { if (!ok(s[k])){ if (k in s) repaired = true; s[k] = def; } };
+  fix("seeds", Number.isFinite, 0); fix("streak", Number.isFinite, 0);
+  fix("done", isObj, {}); fix("mood", isObj, {});
+  fix("lastDay", v => v === null || typeof v === "string", null);
+  if (repaired) localStorage.setItem("mg-state-backup-" + today(), raw);
+  return s;
+}
+let S = loadState();
 function save(){ localStorage.setItem("mg-state", JSON.stringify(S)); }
 function touchStreak(){
   const d = today();
   if (S.lastDay === d) return;
-  const y = new Date(Date.now()-864e5).toISOString().slice(0,10);
+  const y = dayKey(1);
   S.streak = (S.lastDay === y) ? S.streak+1 : 1;
   S.lastDay = d; save();
 }
 function completeTask(id){
   touchStreak();
   const d = today();
-  S.done[d] = S.done[d] || {};
+  if (!isObj(S.done[d])) S.done[d] = {};
   if (!S.done[d][id]){ S.done[d][id] = true; S.seeds += 1; toast(t("seedEarned")); }
   save(); render();
   if (["emotion","breath","memory"].every(k => S.done[d][k])) setTimeout(()=>toast(t("allDone")), 900);
@@ -239,7 +268,7 @@ function completeTask(id){
 const FACES = ["😖","😕","😐","🙂","😄"];
 const PLANTS = ["🌷","🌻","🌼","🌸","🪻","🌺","🌹","🍀","🌿","🌾"];
 function render(){
-  const d = today(), done = S.done[d] || {};
+  const d = today(), done = isObj(S.done[d]) ? S.done[d] : {};
   ["emotion","breath","memory"].forEach(id =>
     document.getElementById("task-"+id).classList.toggle("done", !!done[id]));
   document.getElementById("statSeeds").textContent = S.seeds;
@@ -263,7 +292,7 @@ function render(){
   FACES.forEach((f,i)=>{
     const b = document.createElement("button"); b.textContent = f;
     if (S.mood[d] === i) b.classList.add("sel");
-    b.onclick = () => { S.mood[d]=i; touchStreak(); save(); render(); toast(t("moodSaved")); };
+    b.onclick = () => { S.mood[today()]=i; touchStreak(); save(); render(); toast(t("moodSaved")); };
     box.appendChild(b);
   });
   renderTrends();
@@ -272,47 +301,71 @@ function render(){
 /* ---------- mood trends ---------- */
 const WEATHER_ICON = ["⛈️","🌧️","☁️","⛅","☀️"];
 const MOOD_COLOR = ["#9aa7b8","#7fb3d5","#b8c4b0","#8fce9f","#e9b44c"];
-const dayKey = n => new Date(Date.now()-n*864e5).toISOString().slice(0,10);
-const hasMood = d => Number.isInteger(S.mood[d]);
+const hasMood = d => { const m = S.mood?.[d]; return Number.isInteger(m) && m >= 0 && m <= 4; };
+const weatherName = m => WEATHER_ICON[m] + " " + t("weather")[m];
 function renderTrends(){
   const days = []; for (let i=13;i>=0;i--) days.push(dayKey(i));
-  const X0 = 80, X1 = 770, Y0 = 26, Y1 = 166;
-  const x = i => X0 + i*(X1-X0)/13, y = m => Y1 - m*(Y1-Y0)/4;
   const svg = document.getElementById("trendChart");
-  svg.setAttribute("aria-label", t("trendsTitle") + " · " + t("trendsRange"));
+  const W = Math.round(svg.getBoundingClientRect().width) || 800, H = 190;
+  const X0 = W < 500 ? 34 : 60, X1 = W - 22, Y0 = 18, Y1 = 148;
+  const gap = (X1-X0)/13, step = Math.max(1, Math.ceil(42/gap));
+  const x = i => X0 + i*gap, y = m => Y1 - m*(Y1-Y0)/4;
+  const short = d => `${+d.slice(5,7)}/${+d.slice(8)}`;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("aria-label", t("chartAlt"));
   let h = "";
   FACES.forEach((f,m) => {
     h += `<line x1="${X0}" x2="${X1}" y1="${y(m)}" y2="${y(m)}" stroke="#e4edda"/>
-          <text x="${X0-36}" y="${y(m)+8}" font-size="22" text-anchor="middle">${f}</text>`;
+          <text x="${X0/2}" y="${y(m)+6}" font-size="${W < 500 ? 16 : 20}" text-anchor="middle">${f}</text>`;
   });
   let path = "", prev = false;
   days.forEach((d,i) => {
     if (!hasMood(d)){ prev = false; return; }
     path += (prev ? "L" : "M") + x(i) + " " + y(S.mood[d]) + " "; prev = true;
   });
-  if (path) h += `<path d="${path}" fill="none" stroke="#5a9e6f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>`;
+  if (path) h += `<path d="${path}" fill="none" stroke="#5a9e6f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>`;
   days.forEach((d,i) => {
-    const label = i === 13 ? t("today") : `${+d.slice(5,7)}/${+d.slice(8)}`;
-    h += `<text x="${x(i)}" y="204" font-size="15" text-anchor="middle" fill="#6b7a68"${i===13?' font-weight="600"':""}>${label}</text>`;
+    const label = i === 13 ? t("today") : short(d);
+    if ((13-i) % step === 0)
+      h += `<text x="${x(i)}" y="176" font-size="12" text-anchor="middle" fill="#6b7a68"${i===13?' font-weight="600"':""}>${label}</text>`;
     if (hasMood(d)){
       const m = S.mood[d];
-      h += `<circle cx="${x(i)}" cy="${y(m)}" r="8" fill="${MOOD_COLOR[m]}" stroke="#fff" stroke-width="2.5">
+      h += `<circle cx="${x(i)}" cy="${y(m)}" r="${W < 500 ? 5.5 : 7}" fill="${MOOD_COLOR[m]}" stroke="#fff" stroke-width="2">
               <title>${label} · ${FACES[m]} ${t("weather")[m]}</title></circle>`;
     }
   });
-  if (!days.some(hasMood))
-    h += `<text x="${(X0+X1)/2}" y="${(Y0+Y1)/2+6}" font-size="17" text-anchor="middle" fill="#6b7a68"
-            stroke="#fff" stroke-width="6" paint-order="stroke">${t("trendsEmpty")}</text>`;
   svg.innerHTML = h;
+  svg.dataset.width = W;
 
-  const week = days.slice(7).reverse().filter(hasMood), counts = [0,0,0,0,0];
-  week.forEach(d => counts[S.mood[d]]++);
+  const fmt = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en-US", {month:"short", day:"numeric", weekday:"short"});
+  document.getElementById("trendList").innerHTML = days.slice().reverse().map((d,j) => {
+    const [yy,mm,dd] = d.split("-").map(Number);
+    const when = fmt.format(new Date(yy, mm-1, dd)) + (j === 0 ? ` (${t("today")})` : "");
+    return `<li>${when} — ${hasMood(d) ? weatherName(S.mood[d]) : t("notRecorded")}</li>`;
+  }).join("");
+
+  const any = days.some(hasMood);
+  document.getElementById("trendEmpty").hidden = any;
   const summary = document.getElementById("trendSummary");
-  if (!week.length){ summary.textContent = t("weekNone"); return; }
-  const max = Math.max(...counts), top = S.mood[week.find(d => counts[S.mood[d]] === max)];
-  summary.textContent = t("weekTop").replace("{w}", WEATHER_ICON[top] + " " + t("weather")[top])
-    .replace("{n}", max).replace("{total}", week.length);
+  summary.hidden = !any;
+  const week = days.slice(7).filter(hasMood), counts = [0,0,0,0,0];
+  week.forEach(d => counts[S.mood[d]]++);
+  const max = Math.max(...counts), tops = [4,3,2,1,0].filter(m => counts[m] === max);
+  const fill = (k, w) => t(k).replace("{w}", w).replace("{n}", max).replace("{total}", week.length);
+  summary.textContent = !week.length ? t("weekNone")
+    : week.length === 1 ? fill("weekOne", weatherName(tops[0]))
+    : tops.length > 1 ? fill("weekTie", tops.map(weatherName).join(t("listSep")))
+    : fill("weekTop", weatherName(tops[0]));
 }
+let resizeRaf;
+window.addEventListener("resize", () => {
+  cancelAnimationFrame(resizeRaf);
+  resizeRaf = requestAnimationFrame(() => {
+    const svg = document.getElementById("trendChart");
+    if (Math.round(svg.getBoundingClientRect().width) !== +svg.dataset.width) renderTrends();
+  });
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
 let toastTimer;
 function toast(msg){
   const el = document.getElementById("toast");
