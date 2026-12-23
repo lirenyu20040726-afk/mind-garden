@@ -69,6 +69,8 @@
   .mem-card{aspect-ratio:1;border-radius:14px;border:2px solid #dfe9d6;background:#f6f9f1;font-size:1.9rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.2s}
   .mem-card.flip{background:#fff;border-color:var(--green)}
   .mem-card.matched{background:#e9f5e4;border-color:var(--green);cursor:default}
+  #trendChart{width:100%;height:auto;display:block;margin-top:8px}
+  .trend-summary{color:var(--muted);font-size:.92rem;line-height:1.55;text-align:center;margin-top:8px}
   footer{text-align:center;color:var(--muted);font-size:.85rem;margin-top:34px;line-height:1.7}
   .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(80px);background:var(--green-d);color:#fff;
          padding:12px 22px;border-radius:999px;box-shadow:var(--shadow);transition:.35s;z-index:20;font-size:.95rem;opacity:0}
@@ -101,6 +103,15 @@
       <p data-i18n="moodQ">How is your inner weather today?</p>
       <div class="faces" id="moodFaces"></div>
     </div>
+  </section>
+
+  <section class="garden-card" id="trends">
+    <div class="garden-head">
+      <h2 data-i18n="trendsTitle">Mood trends</h2>
+      <div class="stats" data-i18n="trendsRange">Last 14 days</div>
+    </div>
+    <svg id="trendChart" viewBox="0 0 800 220" role="img" aria-label="Mood trends"></svg>
+    <p class="trend-summary" id="trendSummary"></p>
   </section>
 
   <section class="tasks">
@@ -160,7 +171,12 @@ const STR = {
     flips:"Flips",pairs:"Pairs",
     seedEarned:"🌱 +1 seed planted in your garden!",
     allDone:"🌻 Your garden is glowing today. See you tomorrow!",
-    moodSaved:"Inner weather noted. Thank you for checking in."},
+    moodSaved:"Inner weather noted. Thank you for checking in.",
+    trendsTitle:"Mood trends",trendsRange:"Last 14 days",today:"Today",
+    trendsEmpty:"No check-ins yet. Your trend will grow here, one day at a time.",
+    weekNone:"No check-ins this week yet — tap a face above whenever you're ready.",
+    weekTop:"This week your most frequent inner weather was {w} ({n} of {total} check-ins). Every kind of weather is welcome here.",
+    weather:["Stormy","Rainy","Cloudy","Partly sunny","Sunny"]},
   zh:{tagline:"每天 3–5 分钟，照料情绪的小仪式。",yourGarden:"你的花园",
     level:"等级",seeds:"种子",streak:"连续天数",moodQ:"今天你内心的天气怎么样？",
     t1name:"给情绪命名",t1desc:"读一个日常小场景，标出底下的情绪。命名，是照料情绪的第一步。",
@@ -179,7 +195,12 @@ const STR = {
     flips:"翻牌",pairs:"配对",
     seedEarned:"🌱 +1 颗种子种进花园！",
     allDone:"🌻 今天的花园在发光，明天见！",
-    moodSaved:"已记录内心天气，谢谢你的觉察。"}
+    moodSaved:"已记录内心天气，谢谢你的觉察。",
+    trendsTitle:"心情趋势",trendsRange:"最近 14 天",today:"今天",
+    trendsEmpty:"还没有记录。你的趋势会在这里一天天长出来。",
+    weekNone:"本周还没有记录——准备好时，点一下上面的表情就好。",
+    weekTop:"这周你最常见的内心天气是 {w}（{total} 次记录中有 {n} 次）。每一种天气都值得被接纳。",
+    weather:["暴风雨","下雨","多云","晴间多云","晴朗"]}
 };
 let lang = localStorage.getItem("mg-lang") || "en";
 const t = k => STR[lang][k] || k;
@@ -188,6 +209,7 @@ function applyLang(){
   document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
   document.getElementById("langEn").classList.toggle("on", lang==="en");
   document.getElementById("langZh").classList.toggle("on", lang==="zh");
+  renderTrends();
 }
 document.getElementById("langEn").onclick = () => { lang="en"; localStorage.setItem("mg-lang",lang); applyLang(); };
 document.getElementById("langZh").onclick = () => { lang="zh"; localStorage.setItem("mg-lang",lang); applyLang(); };
@@ -214,6 +236,7 @@ function completeTask(id){
 }
 
 /* ---------- garden rendering ---------- */
+const FACES = ["😖","😕","😐","🙂","😄"];
 const PLANTS = ["🌷","🌻","🌼","🌸","🪻","🌺","🌹","🍀","🌿","🌾"];
 function render(){
   const d = today(), done = S.done[d] || {};
@@ -236,14 +259,59 @@ function render(){
   if (n===0) h += `<text x="400" y="150" font-size="34" text-anchor="middle">🌱</text>`;
   h += `<circle cx="712" cy="46" r="26" fill="#f6cf6b"/><circle cx="712" cy="46" r="36" fill="#f6cf6b" opacity=".25"/>`;
   svg.innerHTML = h;
-  const faces = ["😖","😕","😐","🙂","😄"];
   const box = document.getElementById("moodFaces"); box.innerHTML = "";
-  faces.forEach((f,i)=>{
+  FACES.forEach((f,i)=>{
     const b = document.createElement("button"); b.textContent = f;
     if (S.mood[d] === i) b.classList.add("sel");
     b.onclick = () => { S.mood[d]=i; touchStreak(); save(); render(); toast(t("moodSaved")); };
     box.appendChild(b);
   });
+  renderTrends();
+}
+
+/* ---------- mood trends ---------- */
+const WEATHER_ICON = ["⛈️","🌧️","☁️","⛅","☀️"];
+const MOOD_COLOR = ["#9aa7b8","#7fb3d5","#b8c4b0","#8fce9f","#e9b44c"];
+const dayKey = n => new Date(Date.now()-n*864e5).toISOString().slice(0,10);
+const hasMood = d => Number.isInteger(S.mood[d]);
+function renderTrends(){
+  const days = []; for (let i=13;i>=0;i--) days.push(dayKey(i));
+  const X0 = 80, X1 = 770, Y0 = 26, Y1 = 166;
+  const x = i => X0 + i*(X1-X0)/13, y = m => Y1 - m*(Y1-Y0)/4;
+  const svg = document.getElementById("trendChart");
+  svg.setAttribute("aria-label", t("trendsTitle") + " · " + t("trendsRange"));
+  let h = "";
+  FACES.forEach((f,m) => {
+    h += `<line x1="${X0}" x2="${X1}" y1="${y(m)}" y2="${y(m)}" stroke="#e4edda"/>
+          <text x="${X0-36}" y="${y(m)+8}" font-size="22" text-anchor="middle">${f}</text>`;
+  });
+  let path = "", prev = false;
+  days.forEach((d,i) => {
+    if (!hasMood(d)){ prev = false; return; }
+    path += (prev ? "L" : "M") + x(i) + " " + y(S.mood[d]) + " "; prev = true;
+  });
+  if (path) h += `<path d="${path}" fill="none" stroke="#5a9e6f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>`;
+  days.forEach((d,i) => {
+    const label = i === 13 ? t("today") : `${+d.slice(5,7)}/${+d.slice(8)}`;
+    h += `<text x="${x(i)}" y="204" font-size="15" text-anchor="middle" fill="#6b7a68"${i===13?' font-weight="600"':""}>${label}</text>`;
+    if (hasMood(d)){
+      const m = S.mood[d];
+      h += `<circle cx="${x(i)}" cy="${y(m)}" r="8" fill="${MOOD_COLOR[m]}" stroke="#fff" stroke-width="2.5">
+              <title>${label} · ${FACES[m]} ${t("weather")[m]}</title></circle>`;
+    }
+  });
+  if (!days.some(hasMood))
+    h += `<text x="${(X0+X1)/2}" y="${(Y0+Y1)/2+6}" font-size="17" text-anchor="middle" fill="#6b7a68"
+            stroke="#fff" stroke-width="6" paint-order="stroke">${t("trendsEmpty")}</text>`;
+  svg.innerHTML = h;
+
+  const week = days.slice(7).reverse().filter(hasMood), counts = [0,0,0,0,0];
+  week.forEach(d => counts[S.mood[d]]++);
+  const summary = document.getElementById("trendSummary");
+  if (!week.length){ summary.textContent = t("weekNone"); return; }
+  const max = Math.max(...counts), top = S.mood[week.find(d => counts[S.mood[d]] === max)];
+  summary.textContent = t("weekTop").replace("{w}", WEATHER_ICON[top] + " " + t("weather")[top])
+    .replace("{n}", max).replace("{total}", week.length);
 }
 let toastTimer;
 function toast(msg){
